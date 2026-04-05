@@ -1,0 +1,42 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isClassTeacher(classId) {
+      return signedIn() &&
+        firestore.get(/databases/(default)/documents/classes/$(classId)).data.teacherId == request.auth.uid;
+    }
+
+    function isClassStudent(classId) {
+      return signedIn() &&
+        request.auth.uid in firestore.get(/databases/(default)/documents/classes/$(classId)).data.studentIds;
+    }
+
+    function isClassMember(classId) {
+      return isClassTeacher(classId) || isClassStudent(classId);
+    }
+
+    match /classes/{classId}/assignments/{fileName=**} {
+      allow read: if isClassMember(classId);
+      allow write: if isClassTeacher(classId);
+    }
+
+    match /classes/{classId}/cover/{fileName=**} {
+      allow read: if isClassMember(classId);
+      allow write: if isClassTeacher(classId);
+    }
+
+    match /classes/{classId}/submissions/{studentId}/{fileName=**} {
+      allow read: if isClassTeacher(classId) ||
+        (signedIn() && request.auth.uid == studentId);
+
+      allow write: if isClassStudent(classId) &&
+        signedIn() &&
+        request.auth.uid == studentId;
+    }
+  }
+}
